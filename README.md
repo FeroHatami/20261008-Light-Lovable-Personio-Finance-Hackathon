@@ -75,7 +75,7 @@ Checks:
 npm test            # passes (1 test)
 npm run build       # passes
 npx tsc --noEmit    # passes
-npm run lint        # fails: ~1,350 Prettier formatting findings, not fixed on purpose
+npm run lint        # 3 errors (explicit `any`) and 7 fast-refresh warnings remain
 ```
 
 ## Deploy
@@ -126,7 +126,7 @@ Only the build was run. Nothing was deployed to a hosting provider while archivi
 **Not solved**
 - No mailbox connection: receipts are pasted or uploaded ("Inbox connection isn't set up yet" in the app).
 - Test coverage is a single routing test, with no tests for the analytics or the Light writes.
-- ESLint fails on formatting.
+- ESLint still reports 3 `no-explicit-any` errors and 7 warnings.
 - No live deployment link and no screenshots or demo video are included.
 
 ## What I would do next
@@ -135,7 +135,7 @@ Only the build was run. Nothing was deployed to a hosting provider while archivi
 - Read the real opening balance from a bank feed instead of an assumption.
 - Connect a mailbox for receipts and send approved reminders through a real email provider.
 - Replace the fixed FX table with live rates.
-- Run Prettier across the project and make lint part of CI.
+- Fix the remaining lint findings and make lint part of CI.
 - Record a demo and add screenshots.
 
 ## Licence
