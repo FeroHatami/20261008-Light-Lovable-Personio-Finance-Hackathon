@@ -1,76 +1,143 @@
-# Flow Cockpit — Finance process intelligence on Light
+# Flow Cockpit
 
-Flow Cockpit is an AI-powered layer on top of the [Light](https://light.inc) ERP. It shows how cash moves through your business, helps collect overdue invoices, stress-tests cash, and drafts invoices from any document. **A person approves every write before it reaches Light.**
+**A finance cockpit on top of the [Light](https://light.inc) ERP for small finance teams: it shows how cash really moves, which customers to chase, and what happens to your runway if they pay late. A person approves every write before it reaches Light.**
 
-## Features
+## At a glance
 
-| Page | What it does |
+| | |
 | --- | --- |
-| **Overview** | Live process map (order-to-cash, procure-to-pay, expenses), cash KPIs, 13-week outlook and risk alerts. Steps with no real data are hidden. |
-| **Collections** | Overdue invoices ranked by priority, AI-written reminder drafts (never emailed), and a shareable customer portal link. |
-| **What-if** | Sliders and one-click presets (late top customers, revenue drop, new hires). Baseline vs scenario chart, plus AI recommendations linked to Collections. |
-| **Forecast** | 13-week cash forecast from real Light invoices and bills, with an editable starting cash assumption (default €150,000). |
-| **Invoice from anything** | Paste text or upload a PDF; AI extracts a draft invoice and sends it to the approval queue. |
-| **Ask your finances** | Plain-English questions answered from live Light data, with tables and bars. |
-| **Approvals (top bar)** | Pending-count badge that opens the queue in a drawer. Approving creates **drafts only** in Light. |
-| **Customer portal** | Tokenized public page where a customer can accept an early-payment discount, pick installments or raise a dispute. No account needed. |
+| **Event** | Light × Lovable × Personio Finance Hackathon, 2026-10-08 |
+| **Stack** | TanStack Start (React 19, Vite, Nitro), Tailwind CSS v4, Recharts, Supabase Postgres (Lovable Cloud), Lovable AI Gateway, Light REST API (sandbox) |
+| **Status** | Archived hackathon prototype. Builds and passes its routing test. Pages only render with live backend credentials, so there is no public demo link. |
+| **Licence** | MIT |
 
-## Safety model
+> **No demo media yet.** Every page needs a Supabase backend, a Light API key and an AI Gateway key, and none of these ship with the repository. Rather than show invented screens, this README uses a diagram (see [Architecture](#architecture)). Add real screenshots once the app is running with your own keys.
 
-- The Light API key lives only on the server. The browser never sees it.
-- No direct writes: every action goes through the Approval Queue, and approved invoices are created as **drafts**.
-- No destructive actions (open, archive, reset) are exposed, and no emails go to customers.
-- Database tables use row-level security. The public portal uses token-checked database functions.
-- One-click demo login for judges. The demo password stays server-side and public signup is disabled.
+## The problem
 
-## Tech stack
+Small finance teams see what already happened (reports, balance sheets) but not what is about to happen. They cannot easily answer: *Who will actually pay late? Will we be short in week 6? What if our three biggest customers pay 30 days late?* And chasing overdue invoices, re-typing invoices from emails and answering ad-hoc questions eat time that should go to cash.
 
-- [TanStack Start](https://tanstack.com/start) (React 19, Vite 7, server functions), Tailwind CSS v4, Recharts
-- Lovable Cloud (Postgres, auth, row-level security)
-- Lovable AI Gateway (Gemini models) for extraction, drafting, recommendations and Q&A
-- Light REST API (sandbox): `https://api.sandbox.light.inc/rest/ext/v1`
+## The solution
 
-## Project structure
+Flow Cockpit reads live data from Light, computes forward-looking cash views on top of it, and lets AI draft the routine work. Nothing is written to Light until someone approves it in a queue.
 
-```text
-src/
-  routes/            Pages (index = Overview, collections, what-if, forecast, new-invoice, ask, portal.$token, ...)
-  components/        AppShell (sidebar, approvals drawer), ProcessMap, ApprovalQueue, UI kit
-  lib/
-    light.server.ts  Server-only Light API client
-    snapshot.functions.ts  Loads and normalizes Light data
-    analytics.ts / process.ts  Forecast, payment velocity, process map model
-    ai.server.ts / ai.functions.ts  AI calls
-    app.functions.ts  Approvals, demo sign-in, portal, settings
-    db.server.ts     Viewer resolution and per-user database client
-supabase/migrations/ Database schema and security policies
+| Part | Problem | How it is solved | Code | Tests |
+| --- | --- | --- | --- | --- |
+| **Overview / process map** | You cannot see where money gets stuck | Builds nodes, edges and variants for order-to-cash, procure-to-pay and expense-to-tax from Light invoices plus local orders, stock and expense checks | `src/lib/process.ts`, `src/components/ProcessMap.tsx`, `src/routes/index.tsx` | none |
+| **Payment velocity and 12-week forecast** | Due dates are not payment dates | Per customer: average days late and spread from paid and overdue invoices; expected payment date and probability per open invoice; weekly inflow/outflow roll-up | `src/lib/analytics.ts`, `src/routes/forecast.tsx` | none |
+| **What-if stress test** | No way to test "top customers pay late" or "two hires" | Scenario sliders (collection delay, revenue drop, one-off cost, late top customers, hires) re-run the forecast; saved scenarios compared side by side; AI proposes counter-measures | `src/lib/analytics.ts`, `src/routes/what-if.tsx`, `src/lib/ai.functions.ts` | none |
+| **Collections** | Deciding whom to chase and writing reminders | Overdue invoices ranked by amount and lateness; AI drafts reminders at four tones (friendly nudge to final notice); customer portal link | `src/routes/collections.tsx`, `src/lib/ai.functions.ts` | none |
+| **Customer portal** | Customers cannot respond without an account | Tokenised public page: accept early-payment discount, pick installments or dispute, via token-checked `SECURITY DEFINER` database functions | `src/routes/portal.$token.tsx`, `drizzle/migrations/0001_portal_public_rpc.sql` | none |
+| **Invoice from anything** | Re-typing invoices from emails and PDFs | Paste text or upload a PDF; AI extracts a structured draft into the approval queue; the approved draft is created in Light | `src/routes/new-invoice.tsx`, `src/lib/pdf-text.ts`, `src/lib/app.functions.ts` | none |
+| **Ask your finances** | Ad-hoc questions need an analyst | Natural-language Q&A answered only from the live Light snapshot | `src/routes/ask.tsx`, `src/lib/ai.functions.ts` | none |
+| **Approval queue and audit log** | AI must not write unsupervised | Every draft (invoice, purchase order, reminder, recommendation) waits for a click; every decision is logged | `src/components/ApprovalQueue.tsx`, `src/lib/app.functions.ts` | none |
+| **Inventory, orders, expense and tax checker** | Reordering, billing from orders, receipts and deductions | Stock and order tables in the app database; a fulfilled order queues a draft invoice; receipts are classified and matched against Light expenses | `src/routes/inventory.tsx`, `src/routes/expenses.tsx` | none |
+
+The only automated test is a routing smoke test (`src/test/app-routing.test.tsx`).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser<br/>React 19 + TanStack Router] -->|server functions| S[TanStack Start server<br/>Nitro]
+    S -->|REST, Basic auth<br/>key stays server-side| L[(Light ERP<br/>sandbox API)]
+    S -->|JSON-schema prompts| A[Lovable AI Gateway]
+    S -->|RLS as signed-in user| D[(Supabase Postgres<br/>Lovable Cloud)]
+    P[Customer portal<br/>public page] -->|token-checked RPC| D
+    S --> Q{{Approval queue}}
+    Q -->|only after a click:<br/>draft invoice / draft PO| L
+    D --- Q
 ```
 
-## Run locally
+**Key design decision:** Light is the system of record and is read live, while a separate app database holds only what Light does not (approvals, audit log, scenarios, portal links, stock, orders). The AI can only *propose*: its output lands in the approval queue, and approved items are created in Light as **drafts**. The Light key never reaches the browser, no destructive actions are exposed, and reminder emails are never sent.
 
-Requirements: Node 20+ (or Bun 1.1+).
+## Run
+
+Requirements: Node 20 or newer (checked with Node 26.7 and npm 11). A `bun.lock` is included, but Bun was not tested.
 
 ```sh
-cp .env.example .env    # then fill in the secrets below
+cp .env.example .env    # fill in the values, see the table below
 npm install
-npm run dev             # http://localhost:8080
+npm run dev             # Vite prints the local URL
 ```
 
-| Variable | Purpose |
+Environment variables (names only, descriptions in [.env.example](.env.example)):
+
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`, `LIGHT_API_KEY`, `LOVABLE_API_KEY`, `DEMO_PASSWORD`, `LOVABLE_DB_MIGRATION_URL` (migrations only).
+
+Without the Supabase variables every page returns HTTP 500 with "Missing Supabase environment variable(s)".
+
+Database: apply `drizzle/migrations/0000_cockpit_core.sql` and `0001_portal_public_rpc.sql` to a Postgres with Supabase auth, then create the demo user used by "Continue as demo user".
+
+Checks:
+
+```sh
+npm test            # passes (1 test)
+npm run build       # passes
+npx tsc --noEmit    # passes
+npm run lint        # fails: ~1,350 Prettier formatting findings, not fixed on purpose
+```
+
+## Deploy
+
+The original deployment ran on Lovable (Lovable Cloud for the database and auth). The deployed URL was not recorded in this repository, so no live link is given. To deploy it yourself:
+
+1. Create a Supabase project and apply the two migrations.
+2. Set the environment variables above on your host (never commit them).
+3. `npm run build`. The build passes and produces a Nitro server bundle (the Lovable Vite config defaults to a Cloudflare target). Deploy that output with your host's Nitro/TanStack Start instructions.
+
+Only the build was run. Nothing was deployed to a hosting provider while archiving this project.
+
+## Repository map
+
+| Path | Content |
 | --- | --- |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Backend connection (public values) |
-| `LIGHT_API_KEY` | Light API key, from https://app.light.inc/settings/api-keys |
-| `LOVABLE_API_KEY` | AI Gateway key for the AI features |
-| `DEMO_PASSWORD` | Password of the demo account used by "Continue as demo user" |
+| `src/routes/` | Pages (file-based routing): overview, collections, what-if, forecast, new-invoice, ask, portal, plus inventory, expenses, invoices, approvals, audit, health, portal-links |
+| `src/components/` | App shell, process map, approval queue, UI kit and shadcn components |
+| `src/lib/` | Light client, snapshot loader, analytics, process model, AI helpers, server functions, auth and DB helpers |
+| `src/integrations/supabase/` | Generated Supabase client, auth middleware and types |
+| `drizzle/migrations/` | SQL schema, row-level-security policies and portal functions |
+| `supabase/` | Supabase project config |
+| `docs/` | Original feature list, pitch notes and the original build prompt (`docs/history/`) |
+| `AGENTS.md` | Notes for AI coding agents working on the project (generated by Lovable) |
 
-Never commit `.env`. Production build: `npm run build`.
+## What is real and what is not
 
-## Known limitations
+**Real**
+- Light data is read live from the Light sandbox API: invoices, customers, vendors, products, purchase orders, expenses, vendor bills and bank accounts.
+- Payment velocity, expected payment dates, the 12-week forecast, the process map and the scenarios are computed in the app from that data.
+- Approved invoices and purchase orders are created in Light as drafts through the REST API.
+- AI features (reminders, invoice extraction, Q&A, recommendations, receipt classification) call the Lovable AI Gateway.
+- Row-level security protects the app tables; the portal only works through token-checked functions.
 
-- Sandbox ledger has no opening balance, so starting cash is an editable assumption.
-- Payment-speed estimates are rough because the sandbox has few paid invoices.
-- Light's vendor-bill list returns about 100 of 104 records due to paging limits.
+**Estimated or assumed**
+- Opening cash is an editable assumption (default €150,000), because the sandbox ledger has no opening balance.
+- Currency conversion uses a fixed table of rates in `src/lib/types.ts`, not live rates.
+- Payment probabilities use fixed overdue thresholds, and payment speed is rough because the sandbox has few paid invoices.
+- The tax deadline is a fixed rule (the 10th after quarter end); deductibility is an AI suggestion, not tax advice.
+- Light's vendor-bill list returns about 100 of 104 records because of paging limits.
 
-## License
+**Mocked, scripted or limited**
+- "Use example" buttons fill in sample texts. The data behind the app is Light sandbox data, not a real company.
+- Reminder emails are drafted and logged only; nothing is sent to customers.
+- Stock and orders live in the app database, not in Light.
+- Demo access is one shared demo account (`demo@flowcockpit.app`), with the password held server-side.
+
+**Not solved**
+- No mailbox connection: receipts are pasted or uploaded ("Inbox connection isn't set up yet" in the app).
+- Test coverage is a single routing test, with no tests for the analytics or the Light writes.
+- ESLint fails on formatting.
+- No live deployment link and no screenshots or demo video are included.
+
+## What I would do next
+
+- Unit tests for the analytics (velocity, forecast, scenarios) and for the approval-to-Light writes.
+- Read the real opening balance from a bank feed instead of an assumption.
+- Connect a mailbox for receipts and send approved reminders through a real email provider.
+- Replace the fixed FX table with live rates.
+- Run Prettier across the project and make lint part of CI.
+- Record a demo and add screenshots.
+
+## Licence
 
 MIT. See [LICENSE](LICENSE).
