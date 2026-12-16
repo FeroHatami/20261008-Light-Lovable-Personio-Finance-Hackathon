@@ -30,7 +30,7 @@ export async function resolveViewer(): Promise<{
   const idToken = req?.headers.get("x-lovable-identity-token");
   if (idToken) {
     const { getSessionUser } = await import("./auth.server");
-    const u: any = await getSessionUser();
+    const u = await getSessionUser();
     if (u)
       return {
         user: {
@@ -53,7 +53,7 @@ export async function resolveViewer(): Promise<{
     const { data, error } = await authClient.auth.getUser(bearer);
     const db = makeDb(bearer);
     if (!error && data.user) {
-      const meta: any = data.user.user_metadata ?? {};
+      const meta = (data.user.user_metadata ?? {}) as { display_name?: string };
       return {
         user: {
           userId: data.user.id,
