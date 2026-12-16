@@ -16,7 +16,20 @@ export type Invoice = {
   createdAt: string;
 };
 
-type Raw = { id: string; name?: any; invoiceNumber?: any; number?: any; customerId?: any; amount?: any; currency?: any; state?: any; invoiceDate?: any; effectiveInvoiceDate?: any; dueDate?: any; createdAt?: any };
+type Raw = {
+  id: string;
+  name?: any;
+  invoiceNumber?: any;
+  number?: any;
+  customerId?: any;
+  amount?: any;
+  currency?: any;
+  state?: any;
+  invoiceDate?: any;
+  effectiveInvoiceDate?: any;
+  dueDate?: any;
+  createdAt?: any;
+};
 
 async function fetchAll(path: string, key: string, params: Record<string, string> = {}) {
   const out: Raw[] = [];
